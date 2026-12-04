@@ -68,7 +68,7 @@ services:
       - ${DOCKER_DATA_DIR}/flightscanner:/data
 ```
 
-To build from source instead: `cp .env.example .env`, add your keys, then `docker compose up -d --build`.
+To build from source instead: `cp .env.example .env`, add your keys, run `docker login dhi.io` with a Docker Hub account (the base image is a [Docker Hardened Image](https://docs.docker.com/dhi/)), then `docker compose up -d --build`.
 
 ## Releases
 
