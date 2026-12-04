@@ -74,3 +74,24 @@ jobs:
             { echo '## Trivy image scan: fixable HIGH/CRITICAL vulnerabilities'; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"
+      # Trivy does not recognise the DHI base OS (ID=dhi in os-release), so it skips every OS package, node included.
+      # Grype 0.122+ reads the DHI advisory feed and covers them. Trivy above still covers node_modules and secrets.
+      - name: Scan image OS packages (Grype)
+        id: grype
+        if: ${{ !cancelled() }}
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: flightscanner:scan
+          grype-version: v0.122.1
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table
+          output-file: grype.txt
+      - name: Grype report
+        if: ${{ !cancelled() && steps.grype.outcome != 'skipped' }}
+        run: |
+          cat grype.txt
+          if [ "${{ steps.grype.outcome }}" = "failure" ]; then
+            { echo '## Grype image scan: fixable HIGH/CRITICAL vulnerabilities'; echo '```'; cat grype.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
