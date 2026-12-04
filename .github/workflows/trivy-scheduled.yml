@@ -76,8 +76,8 @@ jobs:
           tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
           if [ -n "$tag" ]; then
             image="ghcr.io/${GITHUB_REPOSITORY,,}:${tag#v}"
-            scan "Image \`$image\` (Trivy: npm packages, secrets)" trivy image "$image" --no-progress --exit-code 2 --output report.txt
-            scan "Image \`$image\` (Grype: OS packages)" "$GRYPE" "registry:$image" --fail-on high --only-fixed -o table --file report.txt
+            scan "Image \`$image\` (Trivy)" trivy image "$image" --no-progress --exit-code 2 --output report.txt
+            scan "Image \`$image\` (Grype)" "$GRYPE" "registry:$image" --fail-on high --only-fixed -o table --file report.txt
           else
             echo "No release yet, skipping image scan."
           fi
