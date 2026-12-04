@@ -1,22 +1,29 @@
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS build
+# Docker Hardened Images (dhi.io): pulling needs `docker login dhi.io` with a Docker Hub account.
+# The -dev variant has a shell and npm for building; the runtime variant has neither.
+FROM dhi.io/node:22-alpine3.24-dev@sha256:d10c49457cb49406394c0dead123a2c62fbe8d866b823baa84099829d4eaa07b AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm test && npm run build
 
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+# Production dependencies and the data dir, prepared here because the runtime image has no shell.
+FROM dhi.io/node:22-alpine3.24-dev@sha256:d10c49457cb49406394c0dead123a2c62fbe8d866b823baa84099829d4eaa07b AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && mkdir -p /data
+
+# Runs as uid 1000, the same uid as `node` in the old node:alpine image, so existing /data volumes keep working.
+FROM dhi.io/node:22-alpine3.24@sha256:9ff7adb99856fad5369f8e0b72748d60ef264dba6a61997b3abfd390da6b80ed
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_ROOT=/app/dist/web
-COPY package.json package-lock.json ./
-# npm, corepack and yarn are only needed to install dependencies, so drop them to keep their bundled CVEs out of the image.
-RUN npm ci --omit=dev && npm cache clean --force && mkdir -p /data && chown node:node /data \
-  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-    /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg /root/.npm
+COPY --from=deps /app/package.json ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps --chown=1000:1000 /data /data
 COPY --from=build /app/dist ./dist
-USER node
+USER 1000
 EXPOSE 8080
 VOLUME /data
-HEALTHCHECK --interval=1m --timeout=5s CMD wget -qO- http://localhost:8080/api/health > /dev/null || exit 1
+# No wget or shell in the runtime image, so node does the health check.
+HEALTHCHECK --interval=1m --timeout=5s CMD ["node", "-e", "fetch('http://localhost:8080/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "dist/server/index.js"]

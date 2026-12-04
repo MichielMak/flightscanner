@@ -48,6 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The base image comes from dhi.io (Docker Hardened Images), which needs a login to pull.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: dhi.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -68,3 +74,24 @@ jobs:
             { echo '## Trivy image scan: fixable HIGH/CRITICAL vulnerabilities'; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"
+      # Trivy does not recognise the DHI base OS (ID=dhi in os-release), so it skips every OS package, node included.
+      # Grype 0.122+ reads the DHI advisory feed and covers them. Trivy above still covers node_modules and secrets.
+      - name: Scan image OS packages (Grype)
+        id: grype
+        if: ${{ !cancelled() }}
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: flightscanner:scan
+          grype-version: v0.122.1
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table
+          output-file: grype.txt
+      - name: Grype report
+        if: ${{ !cancelled() && steps.grype.outcome != 'skipped' }}
+        run: |
+          cat grype.txt
+          if [ "${{ steps.grype.outcome }}" = "failure" ]; then
+            { echo '## Grype image scan: fixable HIGH/CRITICAL vulnerabilities'; echo '```'; cat grype.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
