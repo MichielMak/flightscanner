@@ -1,6 +1,7 @@
 name: Trivy scheduled scan
 
 # Weekly scan of main and the latest released image, for CVEs published after merge.
+# Grype covers the image's OS packages: Trivy does not recognise the DHI base OS (ID=dhi) and skips them.
 # Findings open (or update) one issue labelled `security`; a clean scan closes it.
 
 on:
@@ -30,6 +31,11 @@ jobs:
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.77.0
+      # 0.122+ is needed to read the DHI advisory feed.
+      - uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        id: grype
+        with:
+          grype-version: v0.122.1
 
       - name: Scan
         id: scan
@@ -38,16 +44,20 @@ jobs:
           # Registry login for the image scan, in case the GHCR package is private.
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ github.token }}
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
         run: |
           found=false
           : > findings.md
 
-          # Appends a section to findings.md when a scan reports something.
-          # Findings exit with 2 because Trivy itself exits with 1 on errors, which must fail the run.
+          # Runs a scanner that writes report.txt, and appends a section to findings.md when it reports something.
+          # Findings must exit with 2 (Grype's default, Trivy via --exit-code 2), because both exit with 1 on errors, which must fail the run.
           scan() {
             local title=$1; shift
             set +e
-            "$@" --exit-code 2 --output report.txt
+            "$@"
             local code=$?
             set -e
             cat report.txt
@@ -60,13 +70,14 @@ jobs:
             fi
           }
 
-          scan 'Repo (main)' trivy fs . --scanners vuln,secret,misconfig
+          scan 'Repo (main)' trivy fs . --scanners vuln,secret,misconfig --exit-code 2 --output report.txt
 
           # GitHub only lists published releases, so this is the image that can be deployed.
           tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
           if [ -n "$tag" ]; then
             image="ghcr.io/${GITHUB_REPOSITORY,,}:${tag#v}"
-            scan "Image \`$image\`" trivy image "$image" --no-progress
+            scan "Image \`$image\` (Trivy)" trivy image "$image" --no-progress --exit-code 2 --output report.txt
+            scan "Image \`$image\` (Grype)" "$GRYPE" "registry:$image" --fail-on high --only-fixed -o table --file report.txt
           else
             echo "No release yet, skipping image scan."
           fi
@@ -80,7 +91,7 @@ jobs:
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
-            echo "The weekly Trivy scan found fixable HIGH/CRITICAL findings. Update the dependency or base image, then cut a release."
+            echo "The weekly scan (Trivy and Grype) found fixable HIGH/CRITICAL findings. Update the dependency or base image, then cut a release."
             echo
             echo "_Last scan: $(date -u '+%Y-%m-%d %H:%M UTC'), [run logs]($run_url)_"
             echo
