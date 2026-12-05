@@ -27,9 +27,19 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      # Pushes and PRs made with GITHUB_TOKEN start no workflows, so the release PR would get none of its
+      # required checks. A GitHub App token (the Renovate app) does start them.
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # git push (tag and release branch) uses this token.
+          token: ${{ steps.app-token.outputs.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -99,7 +109,7 @@ jobs:
       # --- 2. Open or update the release PR ----------------------------------------------
       - name: Update release PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           changes=$(npx git-cliff --unreleased --context | node -p "JSON.parse(require('fs').readFileSync(0)).flatMap((r) => r.commits).length")
           if [ "$changes" = "0" ]; then
