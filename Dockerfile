@@ -1,6 +1,6 @@
 # Docker Hardened Images (dhi.io): pulling needs `docker login dhi.io` with a Docker Hub account.
 # The -dev variant has a shell and npm for building; the runtime variant has neither.
-FROM dhi.io/node:22-alpine3.24-dev@sha256:d10c49457cb49406394c0dead123a2c62fbe8d866b823baa84099829d4eaa07b AS build
+FROM dhi.io/node:22-alpine3.24-dev@sha256:18304cd6408096da4c3feb8ba07c585337219fb1c205186bf8275cacb267bf7c AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -8,7 +8,7 @@ COPY . .
 RUN npm test && npm run build
 
 # Production dependencies and the data dir, prepared here because the runtime image has no shell.
-FROM dhi.io/node:22-alpine3.24-dev@sha256:d10c49457cb49406394c0dead123a2c62fbe8d866b823baa84099829d4eaa07b AS deps
+FROM dhi.io/node:22-alpine3.24-dev@sha256:18304cd6408096da4c3feb8ba07c585337219fb1c205186bf8275cacb267bf7c AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir -p /data
