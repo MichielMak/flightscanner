@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { requestId, type RequestIdVariables } from 'hono/request-id';
-import { routePath } from 'hono/route';
+import { matchedRoutes } from 'hono/route';
 import { z } from 'zod';
 import type { LocationSuggestions } from '../shared/types';
 import { resolveLocations, searchAirports, searchCountries } from './airports';
@@ -78,8 +78,9 @@ export function createApp(engine: SearchEngine, usage: UsageCounter) {
   app.use(async (c, next) => {
     const start = performance.now();
     await next();
-    // After next() this is the route whose handler answered, not a catch-all registered later.
-    const route = routePath(c);
+    // The first matched route that is not middleware is the one whose handler answered,
+    // not a catch-all registered later. Hono 5's routePath(c) gives this middleware's own route here.
+    const route = matchedRoutes(c).find((r) => r.method !== 'ALL')?.path;
     // The health check and the result polling (every 800 ms per search) would drown everything else.
     if (route === '/api/health' || (route === '/api/search/:id' && c.res.status < 400)) return;
     const fields = {
