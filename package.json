@@ -1,6 +1,6 @@
 {
   "name": "flightscanner",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "private": true,
   "type": "module",
   "description": "Compare round-trip flight prices across nearby airports and flexible dates",
