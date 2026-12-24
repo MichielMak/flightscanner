@@ -33,7 +33,10 @@ commit_preprocessors = [
 # Commits that end up in the changelog are the ones that trigger a release.
 commit_parsers = [
   { message = "^chore\\(release\\)", skip = true },
-  { message = "^(chore|build|ci|fix)\\(deps", group = "<!-- 4 -->Dependencies" },
+  # Docker digests merged before Renovate started using chore(digest).
+  { message = '^chore\(deps\): (pin|update) node\.js to [0-9a-f]{7,64}(\s|$)', skip = true },
+  # Renovate uses ci(deps) for pre-commit hooks and GitHub Actions.
+  { message = '^(chore|build|fix)\(deps(-dev)?\)!?:', group = "<!-- 4 -->Dependencies" },
   { message = "^feat", group = "<!-- 0 -->Features" },
   { message = "^fix", group = "<!-- 1 -->Bug fixes" },
   { message = "^perf", group = "<!-- 2 -->Performance" },

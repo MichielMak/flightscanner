@@ -46,6 +46,13 @@
       "pinDigests": true
     },
     {
+      "description": "Keep digest-only changes out of releases while still updating pinned images",
+      "matchManagers": ["dockerfile"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "digest"
+    },
+    {
       "description": "GitHub Actions don't change the app: use ci(deps) so git-cliff skips them for releases (grouping comes from the shared preset)",
       "matchManagers": ["github-actions"],
       "semanticCommitType": "ci"
