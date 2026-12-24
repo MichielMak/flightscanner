@@ -5,6 +5,7 @@ name: Release
 #    tag vX.Y.Z, push image ghcr.io/<owner>/flightscanner:X.Y.Z and create a GitHub release.
 # 2. There are unreleased feat/fix/perf/refactor/deps commits:
 #    open or update the "chore(release): vX.Y.Z" PR with the new CHANGELOG.md and version.
+#    Only non-breaking dependency releases auto-merge after required checks pass.
 # Versions and the changelog come from git-cliff (cliff.toml). No `latest` tag is ever published.
 
 on:
@@ -111,19 +112,32 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          changes=$(npx git-cliff --unreleased --context | node -p "JSON.parse(require('fs').readFileSync(0)).flatMap((r) => r.commits).length")
-          if [ "$changes" = "0" ]; then
+          # Use the same filtered commits and groups as the changelog, across the entire release.
+          mode=$(npx git-cliff --unreleased --context | jq -er '
+            [.[].commits[]] |
+            if length == 0 then "none"
+            elif all(.[]; .group == "<!-- 4 -->Dependencies" and .breaking == false) then "auto"
+            else "manual" end')
+          existing=$(gh pr list --base main --head "$RELEASE_BRANCH" --state open --json autoMergeRequest,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false) | if .autoMergeRequest then "auto" else "manual" end')
+          if [ "$mode" = "none" ]; then
             echo "Nothing to release."
-            if [ "$(gh pr view "$RELEASE_BRANCH" --json state -q .state 2>/dev/null)" = "OPEN" ]; then
+            if [ -n "$existing" ]; then
               gh pr close "$RELEASE_BRANCH" --delete-branch --comment "Nothing left to release."
             fi
             exit 0
           fi
 
+          # A feature or fix can land while a dependency release is waiting for checks.
+          # Cancel the old merge request before replacing the branch with mixed changes.
+          if [ "$existing" = "auto" ]; then
+            gh pr merge "$RELEASE_BRANCH" --disable-auto
+          fi
+
           next=$(npx git-cliff --bumped-version)
           git switch -C "$RELEASE_BRANCH"
           npm version "${next#v}" --no-git-tag-version
-          npx git-cliff --bump --output CHANGELOG.md
+          npx git-cliff --unreleased --bump --prepend CHANGELOG.md
           git add CHANGELOG.md package.json package-lock.json
           git commit -m "chore(release): $next"
           git push --force origin "$RELEASE_BRANCH"
@@ -131,8 +145,12 @@ jobs:
           npx git-cliff --unreleased --bump --strip all > body.md
           printf '\n---\nMerging this PR tags `%s` and publishes image `ghcr.io/%s:%s`.\n' \
             "$next" "${GITHUB_REPOSITORY,,}" "${next#v}" >> body.md
-          if [ "$(gh pr view "$RELEASE_BRANCH" --json state -q .state 2>/dev/null)" = "OPEN" ]; then
+          if [ -n "$existing" ]; then
             gh pr edit "$RELEASE_BRANCH" --title "chore(release): $next" --body-file body.md
           else
             gh pr create --base main --head "$RELEASE_BRANCH" --title "chore(release): $next" --body-file body.md
+          fi
+
+          if [ "$mode" = "auto" ] && [ "$(gh pr view "$RELEASE_BRANCH" --json baseRefOid -q .baseRefOid)" = "$GITHUB_SHA" ]; then
+            gh pr merge "$RELEASE_BRANCH" --auto --squash --match-head-commit "$(git rev-parse HEAD)"
           fi
