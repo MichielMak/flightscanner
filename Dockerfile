@@ -14,7 +14,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir -p /data
 
 # Runs as uid 1000, the same uid as `node` in the old node:alpine image, so existing /data volumes keep working.
-FROM dhi.io/node:22-alpine3.24@sha256:75c7d3a1b82101f7b9d7d69b1c654ff5d3cd3c8be48ac660eb406966bb736cd0
+FROM dhi.io/node:22-alpine3.24@sha256:c5bf6e5675cb5299122c4953f146aec3dc7877db5afa8e922764d7db629ee64f
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_ROOT=/app/dist/web
 COPY --from=deps /app/package.json ./
